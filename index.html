@@ -1,0 +1,330 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Regex Builder — visual regex editor</title>
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%}
+body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;background:#1a1a2e;color:#e0e0e0;display:flex;flex-direction:column}
+::-webkit-scrollbar{width:6px}
+::-webkit-scrollbar-track{background:#111}
+::-webkit-scrollbar-thumb{background:#0f3460;border-radius:3px}
+#topbar{display:flex;align-items:center;height:38px;background:#16213e;border-bottom:1px solid #0f3460;padding:0 12px;flex-shrink:0;gap:8px}
+#topbar .brand{font-weight:600;font-size:15px;color:#e94560}
+.brand span{color:#606080}
+.spacer{flex:1}
+#main{flex:1;display:flex;flex-direction:column;overflow:hidden;padding:14px;gap:10px}
+
+.panel{background:#111;border:1px solid #0f3460;border-radius:8px;padding:12px}
+.panel-title{font-size:10px;text-transform:uppercase;letter-spacing:1px;color:#606080;margin-bottom:6px;font-weight:600}
+
+/* Pattern panel */
+#pattern-panel{flex-shrink:0}
+#regexInput{width:100%;font-family:'Cascadia Code','Fira Code','Consolas',monospace;font-size:15px;padding:8px 10px;background:#0a0a1a;border:1px solid #0f3460;border-radius:5px;color:#e0e0e0;outline:none}
+#regexInput:focus{border-color:#e94560}
+#regexInput.invalid{background:#2a1a1a;border-color:#e94560}
+.flags{display:flex;gap:8px;margin-top:6px;align-items:center;flex-wrap:wrap}
+.flags label{font-size:12px;color:#a0a0c0;display:flex;align-items:center;gap:3px;cursor:pointer}
+.flags input[type=checkbox]{accent-color:#e94560}
+
+/* Builder buttons */
+#builder{flex-shrink:0;max-height:160px;overflow-y:auto}
+.builder-grid{display:flex;flex-wrap:wrap;gap:3px}
+.bg-btn{padding:4px 10px;background:#0f3460;color:#a0a0c0;border:none;border-radius:4px;font-size:11px;cursor:pointer;font-family:monospace}
+.bg-btn:hover{background:#1a4a80;color:#fff}
+.bg-btn.active{background:#e94560;color:#fff}
+.bg-btn.category{background:transparent;color:#606080;font-size:10px;text-transform:uppercase;letter-spacing:1px;cursor:default;padding:4px 6px}
+
+/* Test area */
+#test-panel{flex:1;display:flex;flex-direction:column;min-height:0}
+#testText{flex:1;width:100%;font-family:'Cascadia Code','Fira Code','Consolas',monospace;font-size:14px;padding:10px;background:#0a0a1a;border:1px solid #0f3460;border-radius:5px;color:#e0e0e0;resize:none;outline:none;min-height:120px}
+#testText:focus{border-color:#e94560}
+#results-panel{flex-shrink:0}
+.result-highlight{font-size:13px;padding:8px 10px;background:#0a0a1a;border:1px solid #0f3460;border-radius:5px;font-family:monospace;line-height:1.8;white-space:pre-wrap;word-break:break-all}
+.result-highlight .match{background:#e94560;color:#fff;border-radius:2px;padding:0 1px}
+.result-info{font-size:12px;color:#606080;margin-top:4px;display:flex;gap:16px}
+.result-info span strong{color:#a0a0c0}
+
+/* Common patterns */
+.patterns{display:flex;flex-wrap:wrap;gap:3px;margin-top:4px}
+.patterns button{padding:3px 8px;background:#1a1a2e;color:#8080a0;border:1px solid #0f3460;border-radius:4px;font-size:11px;font-family:monospace;cursor:pointer}
+.patterns button:hover{background:#0f3460;color:#fff}
+
+/* Explanation */
+#expl{font-size:12px;color:#a0a0c0;margin-top:4px;line-height:1.5}
+</style>
+</head>
+<body>
+<div id="topbar"><span class="brand">Regex<span>Forge</span></span><span class="spacer"></span><span style="font-size:11px;color:#606080">🔒 All local</span></div>
+<div id="main">
+  <!-- Pattern -->
+  <div id="pattern-panel" class="panel">
+    <div class="panel-title">Pattern</div>
+    <input id="regexInput" value="(\w+)@(\w+)\.(\w+)" spellcheck="false" autocomplete="off">
+    <div class="flags">
+      <label><input type="checkbox" id="flag-g" checked onchange="updateTest()"> g (global)</label>
+      <label><input type="checkbox" id="flag-i" onchange="updateTest()"> i (case insensitive)</label>
+      <label><input type="checkbox" id="flag-m" onchange="updateTest()"> m (multiline)</label>
+      <label><input type="checkbox" id="flag-s" onchange="updateTest()"> s (dotall)</label>
+      <span class="spacer"></span>
+      <span id="regexStatus" style="font-size:12px;color:#5cb85c">✓ Valid</span>
+    </div>
+  </div>
+
+  <!-- Builder -->
+  <div id="builder" class="panel">
+    <div class="panel-title">Visual Builder</div>
+    <div class="builder-grid" id="builderGrid"></div>
+  </div>
+
+  <!-- Test -->
+  <div id="test-panel" class="panel" style="flex:1;display:flex;flex-direction:column">
+    <div class="panel-title">Test Text</div>
+    <textarea id="testText" spellcheck="false">Contact: john.doe@example.com and support@company.org
+IP: 192.168.1.1, 10.0.0.255
+Date: 2024-01-15, prices are $19.99, $5.00, $100</textarea>
+  </div>
+
+  <!-- Results -->
+  <div id="results-panel" class="panel">
+    <div class="panel-title">Matches</div>
+    <div class="result-highlight" id="highlightArea"></div>
+    <div class="result-info">
+      <span>Matches: <strong id="matchCount">0</strong></span>
+      <span>Groups: <strong id="groupCount">0</strong></span>
+    </div>
+    <div id="expl"></div>
+    <div class="patterns" id="patternsBar"></div>
+  </div>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+const reInput = $('regexInput');
+const testText = $('testText');
+
+// ===== COMMON PATTERNS =====
+const COMMON_PATTERNS = [
+  { name: 'Email', pattern: '[\\w.+-]+@[\\w-]+\\.[\\w.]+' },
+  { name: 'URL', pattern: 'https?://[\\w./-]+' },
+  { name: 'IP v4', pattern: '\\d{1,3}\\.\\d{1,3}\\.\\d{1,3}\\.\\d{1,3}' },
+  { name: 'Date ISO', pattern: '\\d{4}-\\d{2}-\\d{2}' },
+  { name: 'Phone', pattern: '\\+?\\d[\\d\\s-]{7,}' },
+  { name: 'Price', pattern: '\\$\\d+(?:\\.\\d{2})?' },
+  { name: 'Hex Color', pattern: '#[0-9a-fA-F]{3,6}' },
+];
+
+// ===== BUILDER BUTTONS =====
+const BUILDER_GROUPS = [
+  { label: 'Anchors', items: [
+    { label: '^', insert: '^', desc: 'Start of string' },
+    { label: '$', insert: '$', desc: 'End of string' },
+    { label: '\\b', insert: '\\b', desc: 'Word boundary' },
+  ]},
+  { label: 'Classes', items: [
+    { label: '\\d', insert: '\\d', desc: 'Digit [0-9]' },
+    { label: '\\w', insert: '\\w', desc: 'Word [a-zA-Z0-9_]' },
+    { label: '\\s', insert: '\\s', desc: 'Whitespace' },
+    { label: '.', insert: '.', desc: 'Any char (except newline)' },
+    { label: '[abc]', insert: '[abc]', desc: 'Set of chars' },
+    { label: '[^abc]', insert: '[^abc]', desc: 'Negated set' },
+    { label: '[a-z]', insert: '[a-z]', desc: 'Range' },
+  ]},
+  { label: 'Quantifiers', items: [
+    { label: '+', insert: '+', desc: 'One or more' },
+    { label: '*', insert: '*', desc: 'Zero or more' },
+    { label: '?', insert: '?', desc: 'Zero or one' },
+    { label: '{3}', insert: '{3}', desc: 'Exactly N' },
+    { label: '{2,}', insert: '{2,}', desc: 'N or more' },
+    { label: '{1,3}', insert: '{1,3}', desc: 'Between N and M' },
+  ]},
+  { label: 'Groups', items: [
+    { label: '( )', insert: '()', desc: 'Capturing group' },
+    { label: '(?: )', insert: '(?:)', desc: 'Non-capturing group' },
+    { label: '|', insert: '|', desc: 'Alternation (OR)' },
+    { label: '\\1', insert: '\\1', desc: 'Backreference' },
+  ]},
+  { label: 'Escapes', items: [
+    { label: '\\.', insert: '\\.', desc: 'Escape dot' },
+    { label: '\\n', insert: '\\n', desc: 'Newline' },
+    { label: '\\t', insert: '\\t', desc: 'Tab' },
+    { label: '\\\\', insert: '\\\\', desc: 'Backslash' },
+  ]},
+  { label: 'Lookaround', items: [
+    { label: '(?=)', insert: '(?=)', desc: 'Lookahead' },
+    { label: '(?!)', insert: '(?!)', desc: 'Negative lookahead' },
+    { label: '(?<=)', insert: '(?<=)', desc: 'Lookbehind' },
+    { label: '(?<!)', insert: '(?<!)', desc: 'Negative lookbehind' },
+  ]},
+];
+
+function buildBuilder() {
+  const grid = $('builderGrid');
+  grid.innerHTML = '';
+  for (const group of BUILDER_GROUPS) {
+    const label = document.createElement('span');
+    label.className = 'bg-btn category';
+    label.textContent = group.label;
+    grid.appendChild(label);
+    for (const item of group.items) {
+      const btn = document.createElement('button');
+      btn.className = 'bg-btn';
+      btn.textContent = item.label;
+      btn.title = item.desc;
+      btn.onclick = () => insertPattern(item.insert);
+      grid.appendChild(btn);
+    }
+  }
+}
+
+function insertPattern(text) {
+  const start = reInput.selectionStart;
+  const end = reInput.selectionEnd;
+  const val = reInput.value;
+  reInput.value = val.slice(0, start) + text + val.slice(end);
+  const pos = start + text.length - (text.endsWith(')') && !text.endsWith('\\)') ? 1 : 0);
+  // For empty parens/groups, place cursor between them
+  const emptyGroups = ['()', '(?:)', '(?=)', '(?!)', '(?<=)', '(?<!)'];
+  if (emptyGroups.includes(text)) {
+    reInput.selectionStart = reInput.selectionEnd = start + text.indexOf(')');
+  } else {
+    reInput.selectionStart = reInput.selectionEnd = pos;
+  }
+  reInput.focus();
+  updateTest();
+}
+
+// ===== COMMON PATTERNS =====
+function buildPatterns() {
+  const bar = $('patternsBar');
+  bar.innerHTML = '';
+  for (const p of COMMON_PATTERNS) {
+    const btn = document.createElement('button');
+    btn.textContent = `${p.name}: ${p.pattern}`;
+    btn.title = p.pattern;
+    btn.onclick = () => { reInput.value = p.pattern; updateTest(); };
+    bar.appendChild(btn);
+  }
+}
+
+// ===== TESTING =====
+function getFlags() {
+  let flags = '';
+  if ($('flag-g').checked) flags += 'g';
+  if ($('flag-i').checked) flags += 'i';
+  if ($('flag-m').checked) flags += 'm';
+  if ($('flag-s').checked) flags += 's';
+  return flags || 'g'; // Default at least global
+}
+
+function updateTest() {
+  const pattern = reInput.value;
+  const text = testText.value;
+  const flags = getFlags();
+  const statusEl = $('regexStatus');
+  const highlight = $('highlightArea');
+  const matchCountEl = $('matchCount');
+  const groupCountEl = $('groupCount');
+  const explEl = $('expl');
+
+  try {
+    const re = new RegExp(pattern, flags);
+    // Highlight matches
+    let html = '';
+    let lastIdx = 0;
+    let match;
+    let count = 0;
+
+    if (flags.includes('g')) {
+      let m;
+      while ((m = re.exec(text)) !== null) {
+        html += escapeHtml(text.slice(lastIdx, m.index));
+        html += `<span class="match">${escapeHtml(m[0])}</span>`;
+        lastIdx = re.lastIndex;
+        count++;
+        if (m.index === re.lastIndex) re.lastIndex++;
+      }
+      html += escapeHtml(text.slice(lastIdx));
+    } else {
+      m = re.exec(text);
+      if (m) {
+        html += escapeHtml(text.slice(0, m.index));
+        html += `<span class="match">${escapeHtml(m[0])}</span>`;
+        html += escapeHtml(text.slice(m.index + m[0].length));
+        count = 1;
+      } else {
+        html = escapeHtml(text);
+      }
+    }
+
+    highlight.innerHTML = html || escapeHtml(text);
+    matchCountEl.textContent = count;
+
+    // Group info
+    const testRe = new RegExp(pattern, flags);
+    const testMatch = testRe.exec(text);
+    let groupCount = 0;
+    if (testMatch) {
+      groupCount = testMatch.length - 1;
+      for (let i = 1; i < testMatch.length; i++) {
+        if (testMatch[i] !== undefined) groupCount = i;
+      }
+    }
+    groupCountEl.textContent = groupCount;
+
+    // Explanation
+    explEl.textContent = explainPattern(pattern);
+
+    statusEl.textContent = '✓ Valid';
+    statusEl.style.color = '#5cb85c';
+    reInput.className = '';
+  } catch (e) {
+    highlight.innerHTML = escapeHtml(text);
+    matchCountEl.textContent = '0';
+    groupCountEl.textContent = '0';
+    statusEl.textContent = `✗ ${e.message}`;
+    statusEl.style.color = '#e94560';
+    reInput.className = 'invalid';
+    explEl.textContent = '';
+  }
+}
+
+function escapeHtml(s) {
+  return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+}
+
+function explainPattern(pattern) {
+  if (!pattern) return '';
+  const parts = [];
+
+  // Check for common constructs
+  if (/\\d/.test(pattern)) parts.push('matches digits (0-9)');
+  if (/\\w/.test(pattern)) parts.push('matches word characters (a-z, A-Z, 0-9, _)');
+  if (/\\s/.test(pattern)) parts.push('matches whitespace');
+  if (/\\b/.test(pattern)) parts.push('word boundary');
+  if (/^\\^/.test(pattern)) parts.push('anchors at start');
+  if (/\\$$/.test(pattern)) parts.push('anchors at end');
+  if (/\./.test(pattern) && !/\\./.test(pattern)) parts.push('wildcard (any char)');
+  if (/\+/.test(pattern)) parts.push('one or more');
+  if (/\*/.test(pattern)) parts.push('zero or more');
+  if (/\?/.test(pattern) && !/\\\?/.test(pattern)) parts.push('optional');
+  if (/\|/.test(pattern)) parts.push('alternation (OR)');
+  if (/\(/.test(pattern)) parts.push('has groups');
+  if (/\[/.test(pattern)) parts.push('character sets');
+
+  return parts.length ? `Pattern ${parts.join(', ')}.` : 'Simple pattern.';
+}
+
+// ===== EVENTS =====
+reInput.addEventListener('input', updateTest);
+testText.addEventListener('input', updateTest);
+
+// ===== INIT =====
+buildBuilder();
+buildPatterns();
+updateTest();
+</script>
+</body>
+</html>
